@@ -1,6 +1,6 @@
 # TaskFlow API
 
-API REST para gestionar las tareas de **TaskFlow** con Spring Boot y PostgreSQL. Expone operaciones para consultar, crear, actualizar y eliminar tareas, y está preparada para que el frontend de TaskFlow consuma sus endpoints mediante HTTP y JSON.
+API REST de **TaskFlow** construida con Spring Boot y PostgreSQL. Incluye autenticación JWT y gestión por usuario de tareas, eventos, alarmas, temporizador y ajustes.
 
 > **Alcance actual:** este repositorio contiene el backend. El frontend está en el proyecto separado [Maurux01/TaskFlow](https://github.com/Maurux01/TaskFlow); su integración desde el navegador debe configurarse allí.
 
@@ -8,6 +8,7 @@ API REST para gestionar las tareas de **TaskFlow** con Spring Boot y PostgreSQL.
 
 - Java 17
 - Spring Boot 4.2.0, Spring Web MVC, Spring Data JPA y Bean Validation
+- Spring Security, JWT y BCrypt para autenticar y proteger las rutas
 - PostgreSQL para los datos de la aplicación
 - Maven Wrapper para compilar y ejecutar
 - H2 en memoria para las pruebas automatizadas
@@ -15,46 +16,66 @@ API REST para gestionar las tareas de **TaskFlow** con Spring Boot y PostgreSQL.
 ## Requisitos
 
 - JDK 17 o superior instalado.
-- PostgreSQL en ejecución.
-- Una base de datos llamada `tasks_db`.
+- Acceso a PostgreSQL y credenciales configuradas para TaskFlow.
 
 ## Configuración y ejecución
 
-### 1. Crear la base de datos
+### Configurar la conexión
 
-Crea `tasks_db` desde pgAdmin o ejecuta esta sentencia conectado a PostgreSQL:
+La conexión predeterminada usa la base de datos PostgreSQL de Nhost. Configura `DB_PASSWORD` y genera un secreto JWT aleatorio de al menos 32 bytes en PowerShell antes de iniciar el backend:
 
-```sql
-CREATE DATABASE tasks_db;
+```powershell
+$env:DB_PASSWORD = 'tu-contraseña'
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$jwtBytes = New-Object byte[] 32
+$rng.GetBytes($jwtBytes)
+$rng.Dispose()
+$env:JWT_SECRET = [Convert]::ToBase64String($jwtBytes)
+.\mvnw.cmd 'spring-boot:run'
 ```
 
-No ejecutes la sentencia si la base ya existe.
+El host es `wrywiojrkihetdklsfys.db.us-east-1.nhost.run`, el puerto `5432`, la base `wrywiojrkihetdklsfys` y el usuario `postgres`. Si necesitas sobrescribir la conexión, usa `DB_URL` y `DB_USERNAME`. En Render configura `DB_PASSWORD` y `JWT_SECRET` como variables de entorno; no guardes secretos en el repositorio.
 
-### 2. Configurar la conexión
+La API estará disponible en `http://localhost:8080`. Hibernate crea o actualiza las tablas al iniciar (`spring.jpa.hibernate.ddl-auto=update`). Los tokens JWT expiran en 24 horas por defecto; puedes cambiarlo con `JWT_EXPIRATION_MS`.
 
-La aplicación lee la conexión desde `DB_URL`, `DB_USERNAME` y `DB_PASSWORD`. En PowerShell, configura las variables y arranca el backend desde la raíz del proyecto:
+### Usar PostgreSQL local (guía Sprint 4)
+
+Si vas a trabajar con PostgreSQL local, crea primero la base `tasks_db` desde pgAdmin o ejecuta `CREATE DATABASE tasks_db;` conectado al servidor. Conserva `application.properties` y sobrescribe la conexión solo en la ventana de PowerShell donde iniciarás la aplicación:
 
 ```powershell
 $env:DB_URL = 'jdbc:postgresql://localhost:5432/tasks_db'
 $env:DB_USERNAME = 'postgres'
-$env:DB_PASSWORD = 'tu-contraseña'
+$env:DB_PASSWORD = 'tu-contraseña-local'
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$jwtBytes = New-Object byte[] 32
+$rng.GetBytes($jwtBytes)
+$rng.Dispose()
+$env:JWT_SECRET = [Convert]::ToBase64String($jwtBytes)
 .\mvnw.cmd 'spring-boot:run'
 ```
 
-Reemplaza el usuario y la contraseña de ejemplo por las credenciales de tu instalación. Si no defines las variables, la configuración local usa `jdbc:postgresql://localhost:5432/tasks_db` y las credenciales `postgres` / `postgres`. No uses esos valores predeterminados en un entorno publicado ni guardes contraseñas reales en el repositorio.
-
-La API estará disponible en `http://localhost:8080`. Hibernate crea o actualiza la tabla `tasks` al iniciar (`spring.jpa.hibernate.ddl-auto=update`).
+Hibernate crea o actualiza las tablas al arrancar. Reemplaza el usuario y la contraseña de ejemplo por las credenciales de tu PostgreSQL local. Define también `JWT_SECRET` como se muestra en el apartado anterior.
 
 ## API
 
-Todas las rutas usan el prefijo `/api/tasks`. Los datos se envían y reciben en JSON.
+Todos los datos se envían y reciben en JSON. Registro y login son públicos; el resto de rutas requieren `Authorization: Bearer <token>`. Cada usuario solo puede consultar y modificar sus propios recursos.
 
 | Método | Ruta | Descripción | Respuesta de éxito |
 | --- | --- | --- | --- |
-| `GET` | `/api/tasks` | Devuelve la lista de tareas. | `200 OK` |
-| `POST` | `/api/tasks` | Crea una tarea. | `201 Created` |
-| `PUT` | `/api/tasks/{id}` | Actualiza los campos enviados de una tarea. | `200 OK` |
-| `DELETE` | `/api/tasks/{id}` | Elimina una tarea. | `204 No Content` |
+| `POST` | `/api/auth/register` | Registra una cuenta y devuelve un JWT. | `201 Created` |
+| `POST` | `/api/auth/login` | Inicia sesión y devuelve un JWT. | `200 OK` |
+| `GET` | `/api/users/me` | Devuelve el perfil de la cuenta autenticada. | `200 OK` |
+| `GET`, `POST` | `/api/tasks` | Lista o crea tareas. | `200 OK`, `201 Created` |
+| `PUT`, `DELETE` | `/api/tasks/{id}` | Actualiza parcialmente o elimina una tarea propia. | `200 OK`, `204 No Content` |
+| `GET`, `POST` | `/api/events` | Lista eventos activos o crea un evento. | `200 OK`, `201 Created` |
+| `PUT`, `DELETE` | `/api/events/{id}` | Actualiza o mueve un evento a la papelera. | `200 OK`, `204 No Content` |
+| `GET`, `DELETE` | `/api/events/trash` | Lista la papelera o la vacía. | `200 OK`, `204 No Content` |
+| `PUT` | `/api/events/{id}/restore` | Restaura un evento de la papelera. | `200 OK` |
+| `GET`, `POST` | `/api/alarms` | Lista o crea alarmas. | `200 OK`, `201 Created` |
+| `PUT`, `DELETE` | `/api/alarms/{id}` | Actualiza o elimina una alarma propia. | `200 OK`, `204 No Content` |
+| `GET`, `POST` | `/api/timer` | Consulta o inicia el temporizador. | `200 OK`, `201 Created` |
+| `POST` | `/api/timer/pause`, `/resume`, `/reset` | Pausa, reanuda o reinicia el temporizador. | `200 OK` |
+| `GET`, `PUT` | `/api/settings` | Consulta o actualiza ajustes de la cuenta. | `200 OK` |
 
 ### Modelo de tarea
 
@@ -70,30 +91,32 @@ Los valores de `status` son texto libre; usa los mismos valores en el frontend y
 
 ### Ejemplos de solicitudes (PowerShell)
 
-Crear una tarea:
+Primero registra una cuenta (o usa `/api/auth/login`) y guarda el token:
 
 ```powershell
-curl.exe --request POST 'http://localhost:8080/api/tasks' --header 'Content-Type: application/json' --data-raw '{"name":"Preparar entrega","description":"Revisar el proyecto","dueDate":"2026-12-10","status":"Pendiente"}'
+$auth = Invoke-RestMethod -Method Post 'http://localhost:8080/api/auth/register' -ContentType 'application/json' -Body (@{ name = 'Ana'; email = 'ana@example.com'; password = 'cambia-esta-clave' } | ConvertTo-Json)
+$token = $auth.accessToken
 ```
 
-Actualizar solo el estado (sustituye `1` por el identificador real):
+Crear una tarea y actualizar solo su estado (sustituye `1` por el identificador real):
 
 ```powershell
-curl.exe --request PUT 'http://localhost:8080/api/tasks/1' --header 'Content-Type: application/json' --data-raw '{"status":"DONE"}'
+curl.exe --request POST 'http://localhost:8080/api/tasks' --header 'Content-Type: application/json' --header "Authorization: Bearer $token" --data-raw '{"name":"Preparar entrega","description":"Revisar el proyecto","dueDate":"2026-12-10","status":"Pendiente"}'
+curl.exe --request PUT 'http://localhost:8080/api/tasks/1' --header 'Content-Type: application/json' --header "Authorization: Bearer $token" --data-raw '{"status":"DONE"}'
 ```
 
 Consultar y eliminar:
 
 ```powershell
-curl.exe 'http://localhost:8080/api/tasks'
-curl.exe --request DELETE 'http://localhost:8080/api/tasks/1'
+curl.exe 'http://localhost:8080/api/tasks' --header "Authorization: Bearer $token"
+curl.exe --request DELETE 'http://localhost:8080/api/tasks/1' --header "Authorization: Bearer $token"
 ```
 
 Las solicitudes con datos inválidos responden `400 Bad Request`. `PUT` o `DELETE` con un identificador inexistente responden `404 Not Found`.
 
 ## CORS y frontend
 
-CORS está habilitado en el controlador para permitir solicitudes desde el frontend durante el desarrollo. La configuración actual permite cualquier origen (`*`); antes de publicar la API, restringe el origen al dominio que aloje el frontend. Para desarrollo, el navegador puede llamar directamente a `http://localhost:8080/api/tasks`.
+CORS está configurado globalmente y admite el encabezado `Authorization`. Por defecto permite cualquier origen (`*`) para desarrollo; antes de publicar la API, configura `CORS_ALLOWED_ORIGINS` con el dominio del frontend (se admiten varios separados por comas). El navegador debe enviar el JWT como `Authorization: Bearer <token>` al llamar las rutas protegidas.
 
 ## Pruebas
 
@@ -103,15 +126,53 @@ Ejecuta la suite desde PowerShell:
 .\mvnw.cmd 'test'
 ```
 
-Las pruebas de integración cubren el CRUD, las validaciones, los identificadores inexistentes y CORS. Usan H2 en memoria, por lo que no necesitan PostgreSQL; para comprobar la conexión real, inicia la aplicación con PostgreSQL configurado.
+Las pruebas de integración cubren autenticación, perfil, aislamiento entre usuarios, CRUD de tareas, papelera de eventos, alarmas, temporizador, ajustes y CORS. Usan H2 en memoria, por lo que no necesitan PostgreSQL; para comprobar la conexión real, inicia la aplicación con PostgreSQL configurado.
 
 ## Estructura principal
 
+El paquete raíz real es `com.taskflow.taskflow_api` y la clase de inicio se llama `TaskflowApiApplication`:
+
 ```text
 src/main/java/com/taskflow/taskflow_api/
-├── controller/   # Endpoints REST de tareas
-├── model/        # Entidad Task y validaciones
-└── repository/   # Acceso a datos con Spring Data JPA
-src/main/resources/application.properties  # Configuración de PostgreSQL y JPA
+├── TaskflowApiApplication.java
+├── config/
+│   ├── SecurityConfig.java          # Reglas de acceso, filtro JWT y BCrypt
+│   └── CorsConfig.java              # Acceso del frontend a la API
+├── security/
+│   ├── JwtService.java               # Creación y validación de tokens
+│   ├── JwtAuthFilter.java            # Lectura del token en cada solicitud
+│   └── CustomUserDetailsService.java
+├── controller/                      # Recepción de solicitudes HTTP
+│   ├── AuthController.java           # /api/auth/register y /login
+│   ├── UserController.java           # /api/users/me
+│   ├── TaskController.java           # /api/tasks
+│   ├── EventController.java          # /api/events y papelera
+│   ├── AlarmController.java          # /api/alarms
+│   ├── TimerController.java          # /api/timer
+│   └── SettingsController.java       # /api/settings
+├── service/                          # Lógica de negocio
+│   ├── AuthService.java
+│   ├── TaskService.java
+│   ├── EventService.java             # Papelera y restauración de eventos
+│   ├── AlarmService.java
+│   ├── TimerService.java             # Pausa, reanudación y tiempo restante
+│   ├── SettingsService.java
+│   └── TrashCleanupService.java      # Limpieza automática de la papelera
+├── repository/                      # Acceso a datos con Spring Data JPA
+├── model/                            # Entidades persistentes
+├── dto/                              # Contratos de entrada y salida
+│   ├── auth/                         # LoginRequest, RegisterRequest, AuthResponse y UserResponse
+│   ├── task/                         # TaskRequest y TaskResponse
+│   ├── event/                        # EventRequest y EventResponse
+│   ├── alarm/                        # AlarmRequest y AlarmResponse
+│   ├── timer/                        # TimerRequest y TimerResponse
+│   └── settings/                     # SettingsRequest y SettingsResponse
+└── exception/                        # Manejo de errores HTTP en JSON
+    ├── ApiError.java
+    ├── EmailAlreadyRegisteredException.java
+    ├── ResourceNotFoundException.java
+    └── GlobalExceptionHandler.java
+
+src/main/resources/application.properties  # PostgreSQL, JWT, CORS y JPA
 src/test/                                  # Pruebas de integración
 ```
