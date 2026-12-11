@@ -22,7 +22,7 @@ API REST de **TaskFlow** construida con Spring Boot y PostgreSQL. Incluye autent
 
 ### Configurar la conexión
 
-La conexión predeterminada usa la base de datos PostgreSQL de Nhost. Configura `DB_PASSWORD` y genera un secreto JWT aleatorio de al menos 32 bytes en PowerShell antes de iniciar el backend:
+La conexión predeterminada usa PostgreSQL en Neon. Configura `DB_PASSWORD` y genera un secreto JWT aleatorio de al menos 32 bytes en PowerShell antes de iniciar el backend:
 
 ```powershell
 $env:DB_PASSWORD = 'tu-contraseña'
@@ -34,9 +34,24 @@ $env:JWT_SECRET = [Convert]::ToBase64String($jwtBytes)
 .\mvnw.cmd 'spring-boot:run'
 ```
 
-El host es `wrywiojrkihetdklsfys.db.us-east-1.nhost.run`, el puerto `5432`, la base `wrywiojrkihetdklsfys` y el usuario `postgres`. Si necesitas sobrescribir la conexión, usa `DB_URL` y `DB_USERNAME`. En Render configura `DB_PASSWORD` y `JWT_SECRET` como variables de entorno; no guardes secretos en el repositorio.
+El host predeterminado es `ep-young-smoke-bez039l6-pooler.c-9.us-east-2.aws.neon.tech`, el puerto `5432`, la base `neondb` y el usuario `neondb_owner`. Si necesitas sobrescribir la conexión, usa `DB_URL` y `DB_USERNAME`. En Render configura `DB_PASSWORD` y `JWT_SECRET` como variables de entorno; no guardes secretos en el repositorio.
 
-La API estará disponible en `http://localhost:8080`. Hibernate crea o actualiza las tablas al iniciar (`spring.jpa.hibernate.ddl-auto=update`). Los tokens JWT expiran en 24 horas por defecto; puedes cambiarlo con `JWT_EXPIRATION_MS`.
+La API estará disponible en `http://localhost:8080`; en Render usa el puerto `PORT` que proporciona la plataforma. Hibernate valida el esquema al iniciar (`spring.jpa.hibernate.ddl-auto=validate`) y no crea, modifica ni elimina tablas. Los tokens JWT expiran en 24 horas por defecto; puedes cambiarlo con `JWT_EXPIRATION_MS`.
+
+### Variables de entorno para Render
+
+| Variable | Requerida | Uso |
+| --- | --- | --- |
+| `JWT_SECRET` | Sí | Secreto de firma JWT de al menos 32 bytes. Puede ser texto UTF-8 o Base64; no reutilices la contraseña de PostgreSQL. |
+| `DB_PASSWORD` | Sí | Contraseña del usuario PostgreSQL. |
+| `DB_URL` | No | URL JDBC; por defecto apunta a la base Neon indicada arriba. |
+| `DB_USERNAME` | No | Usuario PostgreSQL; por defecto `neondb_owner`. |
+| `PORT` | No (Render la proporciona) | Puerto HTTP; por defecto `8080` fuera de Render. |
+| `JWT_EXPIRATION_MS` | No | Duración del token en milisegundos; por defecto `86400000` (24 horas). |
+| `CORS_ALLOWED_ORIGINS` | No | Orígenes frontend separados por comas; por defecto `*`. En producción, configúralo al dominio del frontend. |
+| `TRASH_RETENTION_DAYS` | No | Retención de eventos en papelera; por defecto `30` días. |
+
+Genera un valor aleatorio para `JWT_SECRET` localmente y guárdalo directamente en las variables de entorno de Render. No pongas la contraseña en `DB_URL`: JDBC recibe usuario y contraseña por separado mediante `DB_USERNAME` y `DB_PASSWORD`.
 
 ### Usar PostgreSQL local (guía Sprint 4)
 
@@ -54,7 +69,7 @@ $env:JWT_SECRET = [Convert]::ToBase64String($jwtBytes)
 .\mvnw.cmd 'spring-boot:run'
 ```
 
-Hibernate crea o actualiza las tablas al arrancar. Reemplaza el usuario y la contraseña de ejemplo por las credenciales de tu PostgreSQL local. Define también `JWT_SECRET` como se muestra en el apartado anterior.
+Hibernate valida el esquema existente al arrancar y no cambia la base de datos. Asegúrate de que la base y sus tablas ya existan antes de iniciar la aplicación. Reemplaza el usuario y la contraseña de ejemplo por las credenciales de tu PostgreSQL local. Define también `JWT_SECRET` como se muestra en el apartado anterior.
 
 ## API
 

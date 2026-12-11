@@ -11,4 +11,4 @@ WORKDIR /app
 COPY --from=build /workspace/target/*.jar /app/app.jar
 USER 10001
 EXPOSE 8080
-ENTRYPOINT ["sh", "-c", "exec java -Dserver.port=${PORT:-8080} -jar /app/app.jar"]
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

@@ -18,6 +18,9 @@ public class JwtService {
 
 	public JwtService(@Value("${jwt.secret}") String secret,
 			@Value("${jwt.expiration-ms:86400000}") long expirationMillis) {
+		if (expirationMillis <= 0) {
+			throw new IllegalArgumentException("JWT_EXPIRATION_MS must be greater than zero.");
+		}
 		this.signingKey = createKey(secret);
 		this.expirationMillis = expirationMillis;
 	}
@@ -38,6 +41,10 @@ public class JwtService {
 	}
 
 	private SecretKey createKey(String secret) {
+		if (secret == null || secret.isBlank()) {
+			throw new IllegalArgumentException("JWT_SECRET must not be empty.");
+		}
+
 		byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
 		try {
 			byte[] decoded = Decoders.BASE64.decode(secret);
@@ -46,6 +53,9 @@ public class JwtService {
 			}
 		} catch (DecodingException ignored) {
 			// Use the configured value as UTF-8 when it is not Base64.
+		}
+		if (keyBytes.length < 32) {
+			throw new IllegalArgumentException("JWT_SECRET must contain at least 32 bytes (256 bits), either as UTF-8 or Base64.");
 		}
 		return Keys.hmacShaKeyFor(keyBytes);
 	}
